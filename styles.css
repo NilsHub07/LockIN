@@ -135,7 +135,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   box-shadow: 0 4px 12px -4px rgba(46, 37, 59, 0.3);
 }
 span.brand-mark {
-  background: #2e253b url('favicon.svg?v=2') center / cover no-repeat;
+  background: #2e253b url('LockIN_Logo.png?v=1') center / cover no-repeat;
   color: transparent;
   font-size: 0;
 }

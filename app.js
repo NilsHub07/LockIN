@@ -1173,7 +1173,7 @@ function renderCheck() {
           </div>
         ` : ''}
         <div class="tutor-bubble">
-          <img class="tutor-avatar" src="favicon.svg?v=2" alt="" width="34" height="34" />
+          <img class="tutor-avatar" src="LockIN_Logo.png?v=1" alt="" width="34" height="34" />
           <div class="tutor-bubble-body">
             <p class="tutor-name">LockIN Tutor · ${escapeHtml(lesson.subject)} ${remembered?.diagnosedTrap ? `<span class="trap-chip" style="margin:0">Past trap: ${escapeHtml(remembered.diagnosedTrap)}</span>` : ''}</p>
             <p style="margin:0 0 8px;color:var(--muted);font-size:14px">${escapeHtml(introLine)}</p>
@@ -1220,7 +1220,7 @@ function renderCheck() {
   }).then(ctx => {
     const hintBox = document.querySelector('#geniffy-context-hint');
     if (hintBox && ctx.found && ctx.context) {
-      hintBox.innerHTML = `<div class="tutor-bubble" style="background:#fffaf0;border-color:#f0dec6"><img class="tutor-avatar" src="favicon.svg?v=2" alt="" width="34" height="34" /><div class="tutor-bubble-body"><p class="tutor-name" style="color:#8c5433">Geniffy recalled your past note</p><p style="margin:0;font-size:14px;line-height:1.5">${escapeHtml(ctx.context.slice(0, 260))}</p></div></div>`;
+      hintBox.innerHTML = `<div class="tutor-bubble" style="background:#fffaf0;border-color:#f0dec6"><img class="tutor-avatar" src="LockIN_Logo.png?v=1" alt="" width="34" height="34" /><div class="tutor-bubble-body"><p class="tutor-name" style="color:#8c5433">Geniffy recalled your past note</p><p style="margin:0;font-size:14px;line-height:1.5">${escapeHtml(ctx.context.slice(0, 260))}</p></div></div>`;
     }
   }).catch(() => {});
 
@@ -1363,7 +1363,7 @@ function renderCheck() {
         const tutorMsg = document.createElement('div');
         tutorMsg.className = `tutor-bubble ${res.correct ? 'mint' : ''}`;
         tutorMsg.innerHTML = `
-          <img class="tutor-avatar" src="favicon.svg?v=2" alt="" width="34" height="34" />
+          <img class="tutor-avatar" src="LockIN_Logo.png?v=1" alt="" width="34" height="34" />
           <div class="tutor-bubble-body">
             <p class="tutor-name">
               <span>${res.correct ? 'Breakthrough' : 'LockIN Tutor'}</span>
@@ -1433,7 +1433,7 @@ function renderCheck() {
       submitBtn.disabled = true;
       feedback.innerHTML = `
         <div class="tutor-bubble" style="background:#fff4ed;border-color:#ffcfb9">
-          <img class="tutor-avatar" src="favicon.svg?v=2" alt="" width="34" height="34" />
+          <img class="tutor-avatar" src="LockIN_Logo.png?v=1" alt="" width="34" height="34" />
           <div class="tutor-bubble-body">
             <p class="tutor-name" style="color:#8c4d32">Before I explain — tell me what clicked!</p>
             <p style="margin:0 0 10px;font-size:13px">One quick line helps LockIN remember the exact slip instead of guessing.</p>
