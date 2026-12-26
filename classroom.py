@@ -1,10 +1,11 @@
 """Teacher accounts, classrooms, join codes, activities, grading, and anonymized class insights."""
 
+import io
 import secrets
 from datetime import date
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Response, UploadFile
 from pydantic import BaseModel, Field
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -20,17 +21,28 @@ from auth import (
     verify_password,
 )
 from curriculum_data import CLASS_LEVELS, LANGUAGES, lesson_for
+from geniffy_service import (
+    GeniffyError,
+    ask_classroom_insights,
+    class_space_id_for,
+    delete_classroom_syllabus,
+    is_geniffy_enabled,
+    sync_classroom_patterns,
+    sync_classroom_syllabus,
+)
 from progress_storage import (
     Classroom,
     ClassroomActivity,
     ClassroomEnrollment,
     ClassroomSubmission,
+    ClassroomSyllabus,
     LearningMemory,
     StudentAccount,
     TeacherAccount,
     get_db,
     utcnow,
 )
+from tutor_llm import _infer_local_trap, build_warmup_plan, draft_questions_from_syllabus
 
 router = APIRouter(prefix="/api")
 JOIN_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
@@ -186,6 +198,10 @@ class ActivityCreateInput(BaseModel):
 class GradeInput(BaseModel):
     score: float = Field(ge=0)
     feedback: str = Field(default="", max_length=2000)
+
+
+class ClassroomAskInput(BaseModel):
+    query: str = Field(min_length=1, max_length=500)
 
 
 class JoinClassroomInput(BaseModel):
@@ -432,38 +448,206 @@ def grade_assignment_submission(
     return _serialize_submission(submission)
 
 
-@router.get("/teacher/classrooms/{class_id}/insights")
-def get_classroom_insights(
+def _serialize_syllabus(item: ClassroomSyllabus) -> dict[str, Any]:
+    return {
+        "id": item.id,
+        "classroomId": item.classroom_id,
+        "title": item.title,
+        "filename": item.filename,
+        "summary": item.summary,
+        "chars": len(item.content_text or ""),
+        "createdAt": item.created_at.isoformat(),
+    }
+
+
+def _extract_syllabus_text(filename: str, raw_bytes: bytes) -> str:
+    lower = filename.lower()
+    if lower.endswith(".pdf"):
+        try:
+            from pypdf import PdfReader
+
+            reader = PdfReader(io.BytesIO(raw_bytes))
+            pages = [(page.extract_text() or "").strip() for page in reader.pages[:25]]
+            text = "\n\n".join(p for p in pages if p)
+        except Exception as exc:
+            raise HTTPException(422, f"Could not read text from PDF: {exc}") from None
+        if not text.strip():
+            raise HTTPException(422, "This PDF contains no selectable text (scanned image PDFs need pasted notes).")
+        return text[:20000]
+    try:
+        text = raw_bytes.decode("utf-8", errors="ignore").strip()
+    except Exception as exc:
+        raise HTTPException(422, f"Could not decode text file: {exc}") from None
+    if not text:
+        raise HTTPException(422, "Uploaded file appears empty.")
+    return text[:20000]
+
+
+@router.get("/teacher/classrooms/{class_id}/syllabus")
+def list_classroom_syllabus(
     class_id: str,
     teacher: TeacherAccount = Depends(require_teacher),
     db: Session = Depends(get_db),
 ):
-    """Aggregate anonymized recurring misconceptions across enrolled students in this classroom."""
+    _get_owned_classroom(db, class_id, teacher.id)
+    rows = (
+        db.query(ClassroomSyllabus)
+        .filter_by(classroom_id=class_id)
+        .order_by(ClassroomSyllabus.created_at.desc())
+        .all()
+    )
+    return [_serialize_syllabus(item) for item in rows]
+
+
+@router.post("/teacher/classrooms/{class_id}/syllabus", status_code=201)
+async def upload_classroom_syllabus(
+    class_id: str,
+    title: str = Form(...),
+    notesText: str = Form(default=""),
+    file: UploadFile | None = File(default=None),
+    teacher: TeacherAccount = Depends(require_teacher),
+    db: Session = Depends(get_db),
+):
+    """Upload a shared chapter PDF/TXT/MD or paste chapter notes into the classroom Geniffy space."""
     classroom = _get_owned_classroom(db, class_id, teacher.id)
-    enrollments = db.query(ClassroomEnrollment).filter_by(classroom_id=class_id).all()
+    clean_title = clean_required(title, "Chapter title", 120)
+    filename = "pasted-notes.txt"
+    content = notesText.strip()[:20000]
+
+    if file and file.filename:
+        filename = file.filename[:160]
+        if not filename.lower().endswith((".pdf", ".txt", ".md")):
+            raise HTTPException(422, "Upload a .pdf, .txt, or .md file (or paste chapter notes).")
+        raw = await file.read()
+        if len(raw) > 5 * 1024 * 1024:
+            raise HTTPException(413, "Syllabus file must be 5 MB or smaller.")
+        extracted = _extract_syllabus_text(filename, raw)
+        content = f"{content}\n\n{extracted}".strip()[:20000] if content else extracted
+
+    if len(content) < 20:
+        raise HTTPException(422, "Add a PDF/text file or paste at least a short paragraph of chapter notes.")
+
+    summary = " ".join(content.split())[:220]
+    if len(content) > 220:
+        summary += "…"
+    item = ClassroomSyllabus(
+        classroom_id=classroom.id,
+        title=clean_title,
+        filename=filename,
+        content_text=content,
+        summary=summary,
+    )
+    db.add(item)
+    db.commit()
+    db.refresh(item)
+
+    if is_geniffy_enabled():
+        try:
+            sync_classroom_syllabus(classroom.id, item.id, item.title, item.content_text)
+        except (GeniffyError, OSError, ValueError, KeyError, TypeError):
+            pass
+    return _serialize_syllabus(item)
+
+
+@router.delete("/teacher/classrooms/{class_id}/syllabus/{syllabus_id}")
+def remove_classroom_syllabus(
+    class_id: str,
+    syllabus_id: str,
+    teacher: TeacherAccount = Depends(require_teacher),
+    db: Session = Depends(get_db),
+):
+    _get_owned_classroom(db, class_id, teacher.id)
+    item = db.get(ClassroomSyllabus, syllabus_id)
+    if not item or item.classroom_id != class_id:
+        raise HTTPException(404, "Syllabus note not found.")
+    db.delete(item)
+    db.commit()
+    if is_geniffy_enabled():
+        try:
+            delete_classroom_syllabus(class_id, syllabus_id)
+        except (GeniffyError, OSError, ValueError, KeyError, TypeError):
+            pass
+    return {"ok": True}
+
+
+@router.post("/teacher/classrooms/{class_id}/syllabus/{syllabus_id}/generate-test")
+def generate_syllabus_test_draft(
+    class_id: str,
+    syllabus_id: str,
+    teacher: TeacherAccount = Depends(require_teacher),
+    db: Session = Depends(get_db),
+):
+    classroom = _get_owned_classroom(db, class_id, teacher.id)
+    item = db.get(ClassroomSyllabus, syllabus_id)
+    if not item or item.classroom_id != class_id:
+        raise HTTPException(404, "Syllabus note not found.")
+    classroom_meta = _serialize_classroom(db, classroom, teacher.name)
+    questions, mode = draft_questions_from_syllabus(classroom_meta, item.title, item.content_text)
+    return {"title": f"{item.title} — Syllabus Check"[:120], "mode": mode, "questions": questions}
+
+
+def _build_classroom_insights(db: Session, classroom: Classroom, teacher_name: str) -> tuple[dict[str, Any], list[dict[str, Any]], list[dict[str, Any]]]:
+    enrollments = db.query(ClassroomEnrollment).filter_by(classroom_id=classroom.id).all()
     student_ids = [e.student_id for e in enrollments]
     class_size = len(student_ids)
+    classroom_meta = _serialize_classroom(db, classroom, teacher_name)
+    activities = (
+        db.query(ClassroomActivity)
+        .filter_by(classroom_id=classroom.id)
+        .order_by(ClassroomActivity.created_at.desc())
+        .all()
+    )
+    activity_summaries = [{"title": a.title, "kind": a.kind} for a in activities]
+    syllabus_rows = (
+        db.query(ClassroomSyllabus)
+        .filter_by(classroom_id=classroom.id)
+        .order_by(ClassroomSyllabus.created_at.desc())
+        .all()
+    )
+    syllabus_items = [_serialize_syllabus(s) for s in syllabus_rows]
+    syllabus_excerpt = syllabus_rows[0].content_text[:1500] if syllabus_rows else ""
 
     if not student_ids:
-        return {
-            "classroom": _serialize_classroom(db, classroom, teacher.name),
+        payload = {
+            "classroom": classroom_meta,
             "classSize": 0,
             "suggestedReview": None,
             "misconceptions": [],
+            "thinkingMistakes": [],
+            "otherActiveGaps": [],
+            "syllabusCount": len(syllabus_items),
+            "syllabusItems": syllabus_items,
+            "warmupPlan": build_warmup_plan(classroom_meta, [], syllabus_excerpt),
         }
+        return payload, activity_summaries, syllabus_items
 
-    memories = (
+    norm_level = (classroom.level or "").strip().lower()
+    norm_subject = (classroom.subject or "").strip().lower()
+    all_student_active = (
         db.query(LearningMemory)
         .filter(
             LearningMemory.student_id.in_(student_ids),
             LearningMemory.status == "active",
-            LearningMemory.level == classroom.level,
-            LearningMemory.subject == classroom.subject,
         )
         .all()
     )
+    memories = [
+        m for m in all_student_active
+        if (m.level or "").strip().lower() == norm_level
+        and (m.subject or "").strip().lower() == norm_subject
+    ]
+    other_buckets: dict[tuple[str, str], dict[str, Any]] = {}
+    for m in all_student_active:
+        ml = (m.level or "").strip()
+        ms = (m.subject or "").strip()
+        if ml.lower() == norm_level and ms.lower() == norm_subject:
+            continue
+        okey = (ml.lower(), ms.lower())
+        ob = other_buckets.setdefault(okey, {"level": ml, "subject": ms, "count": 0})
+        ob["count"] += 1
+    other_active_gaps = sorted(other_buckets.values(), key=lambda x: (-x["count"], x["level"], x["subject"]))
 
-    lesson_info = lesson_for(classroom.level, classroom.subject)
+    lesson_info = lesson_for(classroom.level, (classroom.subject or "").strip().title())
     default_step = (
         lesson_info["notes"][0]
         if lesson_info.get("notes")
@@ -471,8 +655,9 @@ def get_classroom_insights(
     )
 
     grouped: dict[str, dict[str, Any]] = {}
+    trap_grouped: dict[str, dict[str, Any]] = {}
     for mem in memories:
-        key = mem.question_id or mem.topic
+        key = mem.topic.strip().lower() if str(mem.question_id).startswith("note-") else (mem.question_id or mem.topic)
         bucket = grouped.setdefault(
             key,
             {
@@ -484,6 +669,22 @@ def get_classroom_insights(
             },
         )
         bucket["studentIds"].add(mem.student_id)
+
+        # Generalized anonymized thinking trap label (ZERO raw student quotes or names!)
+        trap_label = (mem.diagnosed_trap or "").strip() or _infer_local_trap(
+            mem.topic, mem.prompt, mem.last_answer, mem.correct_answer, mem.reasoning
+        )
+        tkey = trap_label.lower()
+        tbucket = trap_grouped.setdefault(
+            tkey,
+            {
+                "trap": trap_label,
+                "topic": mem.topic,
+                "studentIds": set(),
+                "nextStep": _NEXT_STEPS.get(mem.question_id, default_step),
+            },
+        )
+        tbucket["studentIds"].add(mem.student_id)
 
     misconceptions = [
         {
@@ -497,11 +698,151 @@ def get_classroom_insights(
     ]
     misconceptions.sort(key=lambda item: (-item["count"], item["topic"].lower()))
 
-    return {
-        "classroom": _serialize_classroom(db, classroom, teacher.name),
+    thinking_mistakes = [
+        {
+            "trap": entry["trap"],
+            "topic": entry["topic"],
+            "count": len(entry["studentIds"]),
+            "classSize": class_size,
+            "nextStep": entry["nextStep"],
+        }
+        for entry in trap_grouped.values()
+    ]
+    thinking_mistakes.sort(key=lambda item: (-item["count"], item["trap"].lower()))
+
+    payload = {
+        "classroom": classroom_meta,
         "classSize": class_size,
         "suggestedReview": misconceptions[0] if misconceptions else None,
         "misconceptions": misconceptions,
+        "thinkingMistakes": thinking_mistakes[:8],
+        "otherActiveGaps": other_active_gaps,
+        "syllabusCount": len(syllabus_items),
+        "syllabusItems": syllabus_items,
+        "warmupPlan": build_warmup_plan(classroom_meta, thinking_mistakes, syllabus_excerpt),
+    }
+    return payload, activity_summaries, syllabus_items
+
+
+@router.get("/teacher/classrooms/{class_id}/insights")
+def get_classroom_insights(
+    class_id: str,
+    teacher: TeacherAccount = Depends(require_teacher),
+    db: Session = Depends(get_db),
+):
+    """Aggregate anonymized recurring misconceptions and sync privacy-safe class intelligence to Geniffy."""
+    classroom = _get_owned_classroom(db, class_id, teacher.id)
+    payload, activity_summaries, syllabus_items = _build_classroom_insights(db, classroom, teacher.name)
+    misconceptions = payload["misconceptions"]
+    thinking_mistakes = payload["thinkingMistakes"]
+    class_size = payload["classSize"]
+
+    geniffy_block = {
+        "enabled": is_geniffy_enabled(),
+        "synced": False,
+        "spaceId": class_space_id_for(class_id),
+        "zeroPii": True,
+        "briefingText": (
+            f"Top anonymized thinking trap: {thinking_mistakes[0]['trap']} ({thinking_mistakes[0]['count']} of {class_size} students)."
+            if thinking_mistakes
+            else "No active anonymized class gaps recorded yet."
+        ),
+        "error": None,
+    }
+    if is_geniffy_enabled():
+        try:
+            geniffy_block = sync_classroom_patterns(
+                class_id,
+                payload["classroom"],
+                class_size,
+                misconceptions,
+                activity_summaries,
+                thinking_mistakes=thinking_mistakes,
+                syllabus_items=syllabus_items,
+            )
+        except (GeniffyError, OSError, ValueError, KeyError, TypeError) as exc:
+            geniffy_block["error"] = f"Geniffy classroom sync paused ({exc}); using anonymized SQL summary."
+
+    return {**payload, "geniffy": geniffy_block}
+
+
+@router.post("/teacher/classrooms/{class_id}/insights/ask")
+def ask_teacher_classroom_insights(
+    class_id: str,
+    payload: ClassroomAskInput,
+    teacher: TeacherAccount = Depends(require_teacher),
+    db: Session = Depends(get_db),
+):
+    """Ask Geniffy about anonymized class patterns without exposing any student names or private accounts."""
+    classroom = _get_owned_classroom(db, class_id, teacher.id)
+    query = clean_required(payload.query, "Question", 500)
+    insights, activity_summaries, syllabus_items = _build_classroom_insights(db, classroom, teacher.name)
+    misconceptions = insights["misconceptions"]
+    thinking_mistakes = insights["thinkingMistakes"]
+    class_size = insights["classSize"]
+
+    if is_geniffy_enabled():
+        try:
+            sync_classroom_patterns(
+                class_id,
+                insights["classroom"],
+                class_size,
+                misconceptions,
+                activity_summaries,
+                thinking_mistakes=thinking_mistakes,
+                syllabus_items=syllabus_items,
+            )
+            return ask_classroom_insights(class_id, query)
+        except (GeniffyError, OSError, ValueError, KeyError, TypeError) as exc:
+            raise HTTPException(502, f"Geniffy classroom search failed: {exc}") from None
+
+    stopwords = {"which", "what", "when", "where", "needs", "first", "about", "class", "with", "that", "this", "plain", "steps", "group", "students", "student"}
+    terms = [t.lower().strip("?.!,;:") for t in query.split() if len(t) > 2 and t.lower().strip("?.!,;:") not in stopwords]
+    matches = []
+    for item in misconceptions:
+        blob = f"{item['topic']} {item['prompt']} {item['nextStep']}".lower()
+        if not terms or any(t in blob for t in terms):
+            matches.append(
+                {
+                    "id": item["id"],
+                    "text": f"{item['topic']} ({item['count']}/{class_size} students): {item['nextStep']}",
+                    "kind": "anonymized_pattern",
+                    "saidAt": classroom.created_at.isoformat(),
+                    "sourceTitle": f"{classroom.subject} · {classroom.level}",
+                }
+            )
+    if not matches and thinking_mistakes:
+        for item in thinking_mistakes[:4]:
+            matches.append(
+                {
+                    "id": item["topic"],
+                    "text": f"{item['topic']} ({item['count']}/{class_size} students): {item['trap']}",
+                    "kind": "anonymized_trap",
+                    "saidAt": classroom.created_at.isoformat(),
+                    "sourceTitle": f"{classroom.subject} · {classroom.level}",
+                }
+            )
+    top = insights["suggestedReview"]
+    summary_answer = (
+        f"Top anonymized class priority: {top['topic']} ({top['count']} of {class_size} students). Suggested warm-up: {top['nextStep']}"
+        if top
+        else (
+            f"No unresolved gaps in {classroom.level} · {classroom.subject} yet. "
+            f"Note: enrolled students have active gaps in other subjects ({', '.join(f'{g['count']} in {g['level']} {g['subject']}' for g in insights.get('otherActiveGaps', []))})."
+            if insights.get("otherActiveGaps")
+            else "No recurring anonymized class gaps are active yet in this classroom."
+        )
+    )
+    return {
+        "mode": "local",
+        "spaceId": class_space_id_for(class_id),
+        "question": query,
+        "answer": summary_answer,
+        "message": "Geniffy API key is not configured on this server; synthesized from anonymized LockIN class aggregates.",
+        "why": "local_anonymized_fallback",
+        "citations": [],
+        "matches": matches[:6],
+        "savedMatches": [],
     }
 
 

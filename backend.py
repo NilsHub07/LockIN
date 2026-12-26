@@ -39,13 +39,20 @@ ASSETS = {
 }
 
 
+NO_CACHE_HEADERS = {
+    "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
+    "Pragma": "no-cache",
+    "Expires": "0",
+}
+
+
 @app.get("/")
 def home():
-    return FileResponse(ROOT / "index.html")
+    return FileResponse(ROOT / "index.html", headers=NO_CACHE_HEADERS)
 
 
 @app.get("/{asset}")
 def asset_file(asset: str):
     if asset not in ASSETS:
         raise HTTPException(404)
-    return FileResponse(ROOT / asset)
+    return FileResponse(ROOT / asset, headers=NO_CACHE_HEADERS)

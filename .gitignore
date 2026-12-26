@@ -5,3 +5,6 @@ __pycache__/
 *.db-shm
 *.db-wal
 .env
+*.mp4
+*.pptx
+*.pdf

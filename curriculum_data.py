@@ -2,6 +2,8 @@
 
 from urllib.parse import quote
 
+from syllabus_topics import SYLLABUS_TOPICS
+
 CLASS_LEVELS = [f"Class {n}" for n in range(5, 13)]
 LANGUAGES = ["English", "Bengali", "Hindi", "Other"]
 
@@ -566,6 +568,31 @@ def subjects_by_level() -> dict[str, list[str]]:
 def _rotate_options(options: list[str], shift: int) -> list[str]:
     shift %= len(options)
     return options[shift:] + options[:shift]
+
+
+def topics_for(level: str, subject: str, custom_lessons: dict | None = None) -> list[str]:
+    """Return full ordered syllabus topics for (level, subject), preserving any custom/starter unit first."""
+    clean_level = level if level in CLASS_LEVELS else "Class 10"
+    ordered: list[str] = []
+    custom = (custom_lessons or {}).get(f"{clean_level}|{subject}")
+    if custom and custom.get("title"):
+        ordered.append(str(custom["title"]).strip())
+    entry = _ENTRIES.get(subject)
+    if entry:
+        grade = int(clean_level.split()[-1])
+        if entry["from"] <= grade <= entry["to"]:
+            starter_title = entry["units"][entry["grades"][grade - 5]][0]
+            if starter_title not in ordered:
+                ordered.append(starter_title)
+        for unit in entry["units"]:
+            if unit[0] not in ordered:
+                ordered.append(unit[0])
+    for item in SYLLABUS_TOPICS.get(subject, []):
+        if item not in ordered:
+            ordered.append(item)
+    if not ordered:
+        ordered = [f"{subject} — Fundamentals", f"{subject} — Core Concepts", f"{subject} — Practice & Review"]
+    return ordered
 
 
 def lesson_for(level: str, subject: str, custom_lessons: dict | None = None) -> dict:

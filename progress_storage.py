@@ -5,7 +5,7 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from uuid import uuid4
 
-from sqlalchemy import Date, DateTime, Float, ForeignKey, Integer, JSON, String, Text, create_engine, event
+from sqlalchemy import Date, DateTime, Float, ForeignKey, Integer, JSON, String, Text, create_engine, event, inspect, text
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
 
 
@@ -40,6 +40,8 @@ class StudentAccount(Base):
     days: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
     checks: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
     custom_lessons: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    completed_topics: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    active_topics: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
     focus_draft: Mapped[dict | None] = mapped_column(JSON, nullable=True, default=None)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utcnow)
@@ -60,6 +62,7 @@ class LearningMemory(Base):
     correct_answer: Mapped[str] = mapped_column(Text, nullable=False)
     last_answer: Mapped[str] = mapped_column(Text, nullable=False, default="")
     reasoning: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    diagnosed_trap: Mapped[str] = mapped_column(String(240), nullable=False, default="")
     reviews: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     correct_streak: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     status: Mapped[str] = mapped_column(String(24), nullable=False, default="active")
@@ -152,6 +155,47 @@ class ClassroomSubmission(Base):
     graded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, default=None)
 
 
+class ClassroomSyllabus(Base):
+    __tablename__ = "classroom_syllabus"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True, default=lambda: new_prefixed_id("syl"))
+    classroom_id: Mapped[str] = mapped_column(
+        ForeignKey("classrooms.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    title: Mapped[str] = mapped_column(String(120), nullable=False)
+    filename: Mapped[str] = mapped_column(String(160), nullable=False, default="")
+    content_text: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    summary: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utcnow)
+
+
+def _load_dotenv(env_path: Path | None = None):
+    """Populate unset environment variables from a local .env file if present."""
+    target = env_path or (Path(__file__).resolve().parent / ".env")
+    if not target.is_file():
+        return
+    try:
+        lines = target.read_text(encoding="utf-8-sig").splitlines()
+    except OSError:
+        return
+    for raw in lines:
+        line = raw.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        key = key.strip()
+        if key.startswith("export "):
+            key = key[7:].strip()
+        value = value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in ("'", '"'):
+            value = value[1:-1]
+        if key and key not in os.environ:
+            os.environ[key] = value
+
+
+_load_dotenv()
+
+
 def database_url() -> str:
     """Resolve and normalize SQLite or PostgreSQL/Neon connection URL."""
     default_path = (Path(__file__).resolve().parent / "lockin.db").as_posix()
@@ -182,9 +226,33 @@ def build_engine(url: str | None = None):
 engine = build_engine()
 
 
+def _ensure_schema_columns():
+    """Safely add new columns to existing SQLite/PostgreSQL tables without losing records."""
+    insp = inspect(engine)
+    if insp.has_table("learning_memories"):
+        cols = {col["name"] for col in insp.get_columns("learning_memories")}
+        if "diagnosed_trap" not in cols:
+            with engine.begin() as conn:
+                conn.execute(
+                    text("ALTER TABLE learning_memories ADD COLUMN diagnosed_trap VARCHAR(240) NOT NULL DEFAULT ''")
+                )
+    if insp.has_table("student_accounts"):
+        cols = {col["name"] for col in insp.get_columns("student_accounts")}
+        with engine.begin() as conn:
+            if "completed_topics" not in cols:
+                conn.execute(
+                    text("ALTER TABLE student_accounts ADD COLUMN completed_topics JSON NOT NULL DEFAULT '{}'")
+                )
+            if "active_topics" not in cols:
+                conn.execute(
+                    text("ALTER TABLE student_accounts ADD COLUMN active_topics JSON NOT NULL DEFAULT '{}'")
+                )
+
+
 def initialize_storage():
     """Create all production tables without seeding any demo records."""
     Base.metadata.create_all(engine)
+    _ensure_schema_columns()
 
 
 def get_db():

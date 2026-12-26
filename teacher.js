@@ -32,6 +32,8 @@ let draft = blankDraft();
 let notice = '';
 let noticeIsError = false;
 let busy = false;
+let teacherAskState = null;
+let syllabusItems = [];
 
 function setNotice(message, isError = false) {
   notice = message;
@@ -87,16 +89,19 @@ async function loadTeacherState() {
     }
     if (classId) {
       localStorage.setItem(storageKey, classId);
-      const [cv, iv] = await Promise.all([
+      const [cv, iv, syl] = await Promise.all([
         apiJson(`/api/teacher/classrooms/${encodeURIComponent(classId)}`),
         apiJson(`/api/teacher/classrooms/${encodeURIComponent(classId)}/insights`),
+        apiJson(`/api/teacher/classrooms/${encodeURIComponent(classId)}/syllabus`).catch(() => []),
       ]);
       classView = cv;
       insightsView = iv;
+      syllabusItems = Array.isArray(syl) ? syl : [];
     } else {
       localStorage.removeItem(storageKey);
       classView = null;
       insightsView = null;
+      syllabusItems = [];
       openCreateClass = true;
     }
   } catch (err) {
@@ -238,6 +243,7 @@ function renderProfileEditor() {
     await apiJson('/api/teacher/auth/logout', { method: 'POST' });
     teacher = null;
     editingProfile = false;
+    teacherAskState = null;
     authMode = 'login';
     classId = '';
     localStorage.removeItem(storageKey);
@@ -475,35 +481,153 @@ function activitiesSection() {
   `;
 }
 
+function syllabusSection() {
+  return `
+    <section class="card classroom-section">
+      <div class="session-head">
+        <div>
+          <p class="eyebrow">Shared syllabus &amp; chapter notes</p>
+          <h2>Ground tests &amp; warm-ups in your real syllabus</h2>
+          <p class="muted">Upload a chapter PDF/TXT/MD (max 5 MB) or paste notes into <code>lockin-class-${escapeHtml(classId)}</code>. Kept strictly separate from private student spaces.</p>
+        </div>
+        <span class="tag lavender">${syllabusItems.length} uploaded</span>
+      </div>
+      <form id="upload-syllabus-form" class="classroom-form">
+        <div class="form-columns">
+          <label>Chapter / unit title<input name="title" required maxlength="120" placeholder="e.g. Chapter 4 · Quadratic Equations" /></label>
+          <label>PDF / TXT / MD file (optional)<input name="file" type="file" accept=".pdf,.txt,.md" /></label>
+        </div>
+        <label>Or paste chapter notes / key rules<textarea name="notesText" rows="3" maxlength="20000" placeholder="Paste syllabus bullet points or textbook excerpts…"></textarea></label>
+        <button class="secondary" type="submit">Upload to shared classroom space</button>
+      </form>
+      ${syllabusItems.length ? `
+        <div class="syllabus-list">
+          ${syllabusItems.map(item => `
+            <article class="syllabus-item">
+              <div style="flex:1;min-width:220px">
+                <h3>${escapeHtml(item.title)}</h3>
+                <p>${escapeHtml(item.filename)} · ${escapeHtml(item.summary)}</p>
+              </div>
+              <div class="syllabus-actions">
+                <button class="soft-button" type="button" data-action="draft-syllabus-test" data-syl-id="${escapeHtml(item.id)}">Draft test from syllabus →</button>
+                <button class="text-button" type="button" data-action="delete-syllabus" data-syl-id="${escapeHtml(item.id)}">Remove</button>
+              </div>
+            </article>
+          `).join('')}
+        </div>
+      ` : '<p class="muted" style="margin:12px 0 0;font-size:13px">No syllabus notes uploaded for this classroom yet.</p>'}
+    </section>
+  `;
+}
+
 function renderInsightsTab() {
   if (!classView || !insightsView) {
     return '<section class="card classroom-section"><h2>Create a classroom first</h2><p class="muted">Once you create a classroom and students join, recurring misconceptions will appear here without student names or rankings.</p></section>';
   }
-  const { classroom, classSize, suggestedReview, misconceptions } = insightsView;
+  const { classroom, classSize, suggestedReview, misconceptions, thinkingMistakes = [], otherActiveGaps = [], warmupPlan, geniffy } = insightsView;
+  const gen = geniffy || {};
+  const promptChips = [
+    'Which topic needs a 5-minute warm-up first?',
+    'Summarize recurring class gaps in plain teaching steps.',
+  ];
   return `
     <section class="classroom-section">
       <div class="intro" style="margin-bottom:20px">
         <p class="eyebrow">Teacher view · ${escapeHtml(classroom.name)} · ${escapeHtml(classroom.level)} · ${escapeHtml(classroom.subject)}</p>
         <h1>See what the class could practise together.</h1>
-        <p>Recurring learning gaps aggregated across enrolled students, without individual names or rankings.</p>
+        <p>Anonymized thinking mistakes and a 5-minute warm-up plan grounded in your shared syllabus—never individual names or raw student quotes.</p>
       </div>
+
+      ${warmupPlan ? `
+        <section class="card warmup-card">
+          <div class="session-head">
+            <div>
+              <p class="eyebrow" style="color:#1f6b47">5-minute warm-up plan · ${warmupPlan.mode === 'gemini' ? 'Live Gemini + syllabus' : 'Class synthesis'}</p>
+              <h2>${escapeHtml(warmupPlan.title)}</h2>
+            </div>
+            <span class="tag mint">${warmupPlan.durationMinutes || 5} min</span>
+          </div>
+          <ol class="warmup-steps">
+            ${(warmupPlan.steps || []).map(step => `<li>${escapeHtml(step)}</li>`).join('')}
+          </ol>
+          ${warmupPlan.checkPrompt ? `<p class="muted" style="margin:0 0 12px;color:var(--plum)"><strong>Closing prompt:</strong> ${escapeHtml(warmupPlan.checkPrompt)}</p>` : ''}
+          <button class="secondary" type="button" data-action="draft-remediation" data-topic="${escapeHtml(warmupPlan.title)}" data-prompt="${escapeHtml(warmupPlan.checkPrompt || '')}" data-step="${escapeHtml((warmupPlan.steps || []).join('\n'))}">Draft warm-up lesson →</button>
+        </section>
+      ` : ''}
+
+      <section class="card teacher-list" style="margin-bottom:18px">
+        <div class="session-head">
+          <div>
+            <p class="eyebrow" style="color:#8c4d32">Anonymized thinking patterns</p>
+            <h2>Top thinking mistakes across the class</h2>
+            <p class="muted">Shows the generalized slip behind missed answers—never student names or raw personal text.</p>
+          </div>
+          <span class="tag peach">Zero names · Zero quotes</span>
+        </div>
+        ${thinkingMistakes.length ? `
+          <div class="trap-grid">
+            ${thinkingMistakes.map(item => `
+              <article class="trap-card">
+                <small>${escapeHtml(item.topic)} · ${item.count} / ${classSize} ${item.count === 1 ? 'student' : 'students'}</small>
+                <strong>${escapeHtml(item.trap)}</strong>
+                <button type="button" class="text-button" style="justify-self:start;padding:2px 0;font-size:12px" data-action="draft-remediation" data-topic="${escapeHtml(item.topic)}" data-prompt="" data-step="${escapeHtml(item.trap + '\n' + (item.nextStep || ''))}">Draft review lesson →</button>
+              </article>
+            `).join('')}
+          </div>
+        ` : '<p class="muted" style="margin-top:14px">No diagnosed thinking mistakes yet. They appear once enrolled students complete Quick Checks.</p>'}
+      </section>
 
       ${suggestedReview ? `
         <section class="card teacher-recommendation">
-          <p class="eyebrow">Suggested next group review</p>
-          <h2>${escapeHtml(suggestedReview.topic)}</h2>
+          <div class="session-head">
+            <div>
+              <p class="eyebrow">Suggested next group review</p>
+              <h2>${escapeHtml(suggestedReview.topic)}</h2>
+            </div>
+            <span class="tag peach">${suggestedReview.count} / ${classSize} students</span>
+          </div>
           <p>${suggestedReview.count} of ${classSize} enrolled ${classSize === 1 ? 'student' : 'students'} recently missed this concept.</p>
           <p class="muted" style="color:var(--plum);opacity:.8">${escapeHtml(suggestedReview.prompt)}</p>
           <p>${escapeHtml(suggestedReview.nextStep)}</p>
-          <span class="tag peach">Good topic for next group warm-up</span>
+          <div class="button-row" style="justify-content:flex-start;margin-top:14px">
+            <button class="primary" type="button" data-action="draft-remediation" data-topic="${escapeHtml(suggestedReview.topic)}" data-prompt="${escapeHtml(suggestedReview.prompt || '')}" data-step="${escapeHtml(suggestedReview.nextStep || '')}">Draft review lesson from gap <span aria-hidden="true">→</span></button>
+            <span class="tag mint">Zero names shown</span>
+          </div>
         </section>
       ` : `
         <section class="card teacher-recommendation">
           <p class="eyebrow">Suggested next group review</p>
           <h2>No active learning gaps yet</h2>
-          <p>${classSize ? `All ${classSize} enrolled ${classSize === 1 ? 'student' : 'students'} currently have no active unresolved gaps in ${escapeHtml(classroom.subject)}.` : `Share join code ${escapeHtml(classroom.joinCode)} with your students. Insights appear here as they complete study checks.`}</p>
+          <p>${classSize ? `All ${classSize} enrolled ${classSize === 1 ? 'student' : 'students'} currently have no active unresolved gaps in ${escapeHtml(classroom.level)} · ${escapeHtml(classroom.subject)}.` : `Share join code ${escapeHtml(classroom.joinCode)} with your students. Insights appear here as they complete study checks.`}</p>
+          ${otherActiveGaps.length ? `<p class="muted" style="margin-top:8px;font-size:13px">Privacy-safe note: enrolled students also have active gaps in ${otherActiveGaps.map(g => `<strong>${escapeHtml(g.level)} · ${escapeHtml(g.subject)}</strong> (${g.count})`).join(', ')} — create a matching classroom to view those anonymized patterns.</p>` : ''}
         </section>
       `}
+
+      <section class="card geniffy-box" style="margin-bottom:18px">
+        <div class="session-head">
+          <div>
+            <p class="eyebrow" style="margin-bottom:4px">Privacy-safe class intelligence · ${escapeHtml(gen.spaceId || `lockin-class-${classroom.id}`)}</p>
+            <h2 style="margin-bottom:4px">Ask Geniffy about class patterns</h2>
+          </div>
+          <span class="tag mint">Anonymized aggregates only</span>
+        </div>
+        ${gen.briefingText ? `<p class="muted" style="margin:8px 0 12px;line-height:1.55">${escapeHtml(gen.briefingText)}</p>` : ''}
+        <form id="ask-class-form" class="ask-row">
+          <input name="query" required maxlength="500" placeholder="e.g. What 5-minute warm-up addresses today's top misconception?" value="${escapeHtml(teacherAskState?.question || '')}" />
+          <button class="secondary" type="submit">Ask Geniffy</button>
+        </form>
+        <div class="ask-chips">
+          ${promptChips.map(q => `<button type="button" class="ask-chip" data-teacher-ask-chip="${escapeHtml(q)}">${escapeHtml(q)}</button>`).join('')}
+        </div>
+        ${teacherAskState ? `
+          <div class="ask-result">
+            <strong>${escapeHtml(teacherAskState.mode === 'geniffy' ? 'Geniffy class guidance' : 'Anonymized class summary')}:</strong>
+            <p style="margin:6px 0 0">${escapeHtml(teacherAskState.answer || teacherAskState.message || 'No matching class patterns yet.')}</p>
+            ${teacherAskState.citations?.length ? `<ul class="citation-list">${teacherAskState.citations.map(c => `<li>${escapeHtml(c.text)}</li>`).join('')}</ul>`
+              : teacherAskState.matches?.length ? `<ul class="citation-list">${teacherAskState.matches.map(m => `<li>${escapeHtml(m.text)}</li>`).join('')}</ul>` : ''}
+          </div>
+        ` : ''}
+      </section>
 
       <section class="card teacher-list">
         <div class="session-head">
@@ -520,7 +644,10 @@ function renderInsightsTab() {
               <article class="teacher-row">
                 <div class="teacher-row-top">
                   <strong>${escapeHtml(item.topic)}</strong>
-                  <span>${item.count} / ${classSize} ${item.count === 1 ? 'student' : 'students'}</span>
+                  <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+                    <span>${item.count} / ${classSize} ${item.count === 1 ? 'student' : 'students'}</span>
+                    <button type="button" class="text-button" data-action="draft-remediation" data-topic="${escapeHtml(item.topic)}" data-prompt="${escapeHtml(item.prompt || '')}" data-step="${escapeHtml(item.nextStep || '')}">Draft lesson →</button>
+                  </div>
                 </div>
                 <div class="progress-track">
                   <div class="progress-fill teacher-bar" style="width:${classSize ? Math.round((item.count / classSize) * 100) : 0}%"></div>
@@ -566,6 +693,7 @@ function render() {
         <div class="card metric"><span>Submissions</span><strong>${classView.submissions.length}</strong></div>
       </div>
 
+      ${syllabusSection()}
       ${composerSection()}
       ${rosterSection()}
       ${activitiesSection()}
@@ -611,6 +739,7 @@ root.addEventListener('change', event => {
       classId = selected;
       localStorage.setItem(storageKey, classId);
       draft = blankDraft();
+      teacherAskState = null;
       setNotice('');
       await loadTeacherState();
     });
@@ -633,10 +762,64 @@ root.addEventListener('click', event => {
     else openActivityIds.add(id);
     return;
   }
+  const chipBtn = event.target.closest('[data-teacher-ask-chip]');
+  if (chipBtn && classId) {
+    run(async () => {
+      teacherAskState = await apiJson(`/api/teacher/classrooms/${encodeURIComponent(classId)}/insights/ask`, {
+        method: 'POST',
+        body: JSON.stringify({ query: chipBtn.dataset.teacherAskChip }),
+      });
+      render();
+    });
+    return;
+  }
   const btn = event.target.closest('[data-action]');
   if (!btn) return;
   const action = btn.dataset.action;
-  if (action === 'add-question' || action === 'remove-question') {
+  if (action === 'draft-syllabus-test') {
+    run(async () => {
+      const sylId = btn.dataset.sylId;
+      const res = await apiJson(`/api/teacher/classrooms/${encodeURIComponent(classId)}/syllabus/${encodeURIComponent(sylId)}/generate-test`, { method: 'POST' });
+      draft = {
+        ...blankDraft(),
+        kind: 'test',
+        title: res.title,
+        instructions: 'Grounded in your uploaded classroom syllabus notes.',
+        questions: (res.questions || []).map(q => ({
+          prompt: q.prompt,
+          options: [...q.options, '', ''].slice(0, 3),
+          correct: Number(q.correct || 0),
+          explain: q.explain || '',
+        })),
+      };
+      if (!draft.questions.length) draft.questions = [blankQuestion()];
+      setNotice(`Drafted ${draft.questions.length} syllabus-grounded test questions (${res.mode === 'gemini' ? 'Live Gemini' : 'local notes extractor'}) — review and publish below.`);
+      render();
+      document.querySelector('#create-activity-form')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    });
+  } else if (action === 'delete-syllabus') {
+    run(async () => {
+      await apiJson(`/api/teacher/classrooms/${encodeURIComponent(classId)}/syllabus/${encodeURIComponent(btn.dataset.sylId)}`, { method: 'DELETE' });
+      await loadTeacherState();
+      setNotice('Syllabus note removed.');
+    });
+  } else if (action === 'draft-remediation') {
+    const topic = btn.dataset.topic || 'Concept Review';
+    const prompt = btn.dataset.prompt || '';
+    const step = btn.dataset.step || '';
+    draft = {
+      ...blankDraft(),
+      kind: 'lesson',
+      title: `Review: ${topic}`.slice(0, 120),
+      instructions: `Targeted class review generated from anonymized LockIN misconception patterns in ${classView?.classroom?.subject || 'this subject'}.`,
+      notesText: [step, prompt && prompt !== topic ? `Practice check question: ${prompt}` : 'Work through one guided example before students retry their quick check.'].filter(Boolean).join('\n'),
+    };
+    activeTab = 'classrooms';
+    setNotice(`Drafted remediation lesson "${draft.title}" — review notes and publish below.`);
+    syncNav();
+    render();
+    document.querySelector('#create-activity-form')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  } else if (action === 'add-question' || action === 'remove-question') {
     captureDraft();
     if (action === 'add-question' && draft.questions.length < 10) draft.questions.push(blankQuestion());
     if (action === 'remove-question' && draft.questions.length > 1) draft.questions.splice(Number(btn.dataset.index), 1);
@@ -661,7 +844,30 @@ root.addEventListener('submit', event => {
   const form = event.target;
   const fd = new FormData(form);
 
-  if (form.id === 'create-classroom-form') {
+  if (form.id === 'upload-syllabus-form' && classId) {
+    run(async () => {
+      const resp = await fetch(`/api/teacher/classrooms/${encodeURIComponent(classId)}/syllabus`, {
+        method: 'POST',
+        credentials: 'same-origin',
+        body: new FormData(form),
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) throw new Error(data.detail || `Upload failed (${resp.status})`);
+      form.reset();
+      await loadTeacherState();
+      setNotice(`Uploaded "${data.title}" to your shared classroom space.`);
+    });
+  } else if (form.id === 'ask-class-form' && classId) {
+    run(async () => {
+      const q = String(fd.get('query') || '').trim();
+      if (!q) return;
+      teacherAskState = await apiJson(`/api/teacher/classrooms/${encodeURIComponent(classId)}/insights/ask`, {
+        method: 'POST',
+        body: JSON.stringify({ query: q }),
+      });
+      render();
+    });
+  } else if (form.id === 'create-classroom-form') {
     run(async () => {
       const created = await apiJson('/api/teacher/classrooms', {
         method: 'POST',

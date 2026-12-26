@@ -4,50 +4,431 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#fff9f0" />
-    <title>LockIN — Choose your workspace</title>
-    <link rel="icon" type="image/svg+xml" href="favicon.svg" />
-    <link rel="stylesheet" href="styles.css" />
-    <link rel="stylesheet" href="home.css" />
-    <script type="module" src="home.js"></script>
+    <title>LockIN — Study with memory that stays across sessions</title>
+    <link rel="icon" type="image/svg+xml" href="favicon.svg?v=2" />
+    <link rel="stylesheet" href="styles.css?v=13" />
+    <link rel="stylesheet" href="home.css?v=16" />
+    <script type="module" src="home.js?v=18"></script>
   </head>
-  <body>
-    <div class="app-shell">
-      <header class="topbar">
-        <a class="brand" href="/" aria-label="LockIN home"><span class="brand-mark">L</span><span>LockIN</span></a>
-        <span class="home-header-label">Personalized Study &amp; Classroom</span>
+  <body class="home-page">
+    <div id="scroll-progress" aria-hidden="true"></div>
+
+    <!-- Full-bleed sticky pill header wrapper -->
+    <div class="site-nav-wrap">
+      <header class="topbar site-topbar">
+        <a class="brand" href="/" aria-label="LockIN home">
+          <img class="brand-mark" src="favicon.svg?v=2" alt="" width="36" height="36" />
+          <span>Lock<span class="brand-in">IN</span></span>
+        </a>
+        <nav aria-label="Homepage sections">
+          <a class="nav-link page-link" href="#how-it-works">How it works</a>
+          <a class="nav-link page-link" href="#features">Features</a>
+          <a class="nav-link page-link" href="#geniffy">Geniffy</a>
+          <a class="nav-link page-link" href="#workspaces">Workspaces</a>
+          <a class="nav-link page-link" href="#faq">FAQ</a>
+        </nav>
+        <div class="home-nav-right">
+          <span class="home-header-label" id="home-geniffy-badge">
+            <span class="live-dot local" aria-hidden="true"></span>
+            <span>Study &amp; Classroom</span>
+          </span>
+          <a class="nav-cta-pill" href="study.html">Sign in</a>
+        </div>
       </header>
-      <main class="home-main">
-        <section class="home-intro">
-          <p class="eyebrow">Lock in. Learn from what you missed.</p>
-          <h1>Choose your workspace.</h1>
-          <p class="muted">Create your own student or teacher account, or sign in to continue.</p>
-        </section>
-        <section class="workspace-grid" aria-label="Workspace options">
+    </div>
+
+    <!-- Full-viewport interactive anti-gravity hero -->
+    <section class="hero-viewport" id="top" aria-label="LockIN hero">
+      <canvas id="gravity-canvas" aria-hidden="true"></canvas>
+      <div class="hero-vignette" aria-hidden="true"></div>
+
+      <div class="hero-content">
+        <div class="hero-eyebrow-pill">
+          <span class="hero-spark-dot" aria-hidden="true"></span>
+          <span>Classes 5–12 · 56 Subjects · Memory by Geniffy</span>
+        </div>
+
+        <h1 class="hero-headline">
+          Lock in.<br />
+          <span class="display-accent">Zero forgotten lessons.</span>
+        </h1>
+
+        <p class="hero-subhead">
+          Remembers <em>why</em> you missed a topic across sessions — until two straight recalls lock it in.
+        </p>
+
+        <div class="hero-actions">
+          <a class="primary hero-btn-lg" href="study.html?mode=register">Create Student Profile <span aria-hidden="true">→</span></a>
+          <a class="soft-button hero-btn-lg" href="teacher.html">Teacher Studio</a>
+        </div>
+
+        <p class="hero-hint" id="hero-hint-text">
+          Move your cursor to tilt the 3D orbit · click anywhere to lock concepts in.
+        </p>
+
+        <a class="scroll-cue" href="#specs" aria-label="Scroll to explore LockIN">
+          <span>Scroll to explore</span>
+          <span class="scroll-cue-arrow" aria-hidden="true">↓</span>
+        </a>
+      </div>
+    </section>
+
+    <main class="site-main">
+      <!-- 3D rotating platform capability ring -->
+      <section class="site-section specs-ring-section" id="specs" aria-label="LockIN platform capabilities">
+        <div class="ring-scene reveal" id="stats-ring-scene">
+          <div class="ring-halo" aria-hidden="true"></div>
+          <div class="ring-track" id="stats-ring-track" role="region" aria-label="3D rotating LockIN feature tabs">
+            <button class="ring-card accent-lav" type="button" data-ring-idx="0">
+              <span class="ring-chip">Curriculum</span>
+              <strong>Class 5–12</strong>
+              <span class="ring-sub">8 structured grade levels</span>
+              <span class="ring-more">Pick your class once to load matching syllabus chapters automatically.</span>
+            </button>
+            <button class="ring-card accent-mint" type="button" data-ring-idx="1">
+              <span class="ring-chip">Full Syllabus</span>
+              <strong>56 Subjects</strong>
+              <span class="ring-sub">304 level-subject combos</span>
+              <span class="ring-more">Ordered chapter lists with mark-done tracking and custom topics.</span>
+            </button>
+            <button class="ring-card accent-peach" type="button" data-ring-idx="2">
+              <span class="ring-chip">Live Tests</span>
+              <strong>15-Q Tests</strong>
+              <span class="ring-sub">Easy, Moderate &amp; Hard</span>
+              <span class="ring-more">Google-Search-grounded topic tests with source links (uses GEMINI_API_KEY).</span>
+            </button>
+            <button class="ring-card accent-butter" type="button" data-ring-idx="3">
+              <span class="ring-chip">Natural Tutor</span>
+              <strong>Voice &amp; Banglish</strong>
+              <span class="ring-sub">Mic · English, বাংলা, Banglish</span>
+              <span class="ring-more">Speak why you picked an answer aloud using Web Speech recognition.</span>
+            </button>
+            <button class="ring-card accent-mint" type="button" data-ring-idx="4">
+              <span class="ring-chip">Daily Rhythm</span>
+              <strong>Per-Subject Focus</strong>
+              <span class="ring-sub">Track minutes per subject</span>
+              <span class="ring-more">Log 15m Bengali and 30m English separately inside today’s goal.</span>
+            </button>
+            <button class="ring-card accent-peach" type="button" data-ring-idx="5">
+              <span class="ring-chip">Before Exams</span>
+              <strong>Danger List</strong>
+              <span class="ring-sub">5-min weak-trap refresher</span>
+              <span class="ring-more">Built strictly from your own 0/2 and 1/2 past thinking slips.</span>
+            </button>
+            <button class="ring-card accent-lav" type="button" data-ring-idx="6">
+              <span class="ring-chip">Smart Retries</span>
+              <strong>Fresh Variants</strong>
+              <span class="ring-sub">New question every retry</span>
+              <span class="ring-more">Tests the same missed concept again without repeating the exact MCQ.</span>
+            </button>
+            <button class="ring-card accent-mint" type="button" data-ring-idx="7">
+              <span class="ring-chip">Mastery Rule</span>
+              <strong>2-Streak</strong>
+              <span class="ring-sub">Confirmed recalls to retire</span>
+              <span class="ring-more">Saved to Geniffy Files so progress survives restarts and sessions.</span>
+            </button>
+            <button class="ring-card accent-lav" type="button" data-ring-idx="8">
+              <span class="ring-chip">Teacher Space</span>
+              <strong>Shared Syllabus</strong>
+              <span class="ring-sub">Upload chapter PDFs once</span>
+              <span class="ring-more">Syncs class notes into Geniffy to draft syllabus-aligned tests.</span>
+            </button>
+            <button class="ring-card accent-butter" type="button" data-ring-idx="9">
+              <span class="ring-chip">Privacy First</span>
+              <strong>Zero PII</strong>
+              <span class="ring-sub">Anonymized class insights</span>
+              <span class="ring-more">Shows top thinking mistakes &amp; 5-min warm-up plans with no names.</span>
+            </button>
+          </div>
+        </div>
+        <p class="ring-hint" id="stats-ring-hint">Click any tab to pause &amp; pop it out · move your cursor away to resume spinning.</p>
+      </section>
+
+      <!-- Problem vs Shift comparison -->
+      <section class="site-section" id="why-lockin" aria-label="Why LockIN is different">
+        <div class="section-head reveal">
+          <p class="eyebrow">The problem with forgetting</p>
+          <h2>Quiz scores tell you <em>what</em> broke.<br /><span class="display-accent">Not why you missed it.</span></h2>
+          <p class="muted">When you revisit a chapter a week later, standard apps show a blank quiz and force you to make the exact same slip again.</p>
+        </div>
+        <div class="compare-grid reveal">
+          <article class="card compare-card compare-old">
+            <p class="eyebrow" style="color:#9c5338">Typical study apps</p>
+            <h3>Score and forget</h3>
+            <ul class="compare-list">
+              <li>Marks an answer wrong with a flat percentage score</li>
+              <li>Never asks why the distractor felt right to you</li>
+              <li>Forgets your weak spots when you close the tab or restart</li>
+              <li>Shows teachers individual rankings instead of classwide gaps</li>
+            </ul>
+          </article>
+          <article class="card compare-card compare-new">
+            <div class="compare-new-head">
+              <p class="eyebrow">LockIN + Geniffy</p>
+              <span class="tag mint">Memory-first</span>
+            </div>
+            <h3>Remember, recall, retire at 2/2</h3>
+            <ul class="compare-list">
+              <li>Captures your own explanation right when a mistake happens</li>
+              <li>Persists lossless state in Geniffy Files across restarts and sessions</li>
+              <li>Surfaces targeted context hints right before your next Quick Check</li>
+              <li>Aggregates zero-PII trends so teachers reteach what blocks the class</li>
+            </ul>
+          </article>
+        </div>
+      </section>
+
+      <!-- Interactive 4-stage product story -->
+      <section class="site-section" id="how-it-works" aria-label="How the LockIN memory loop works">
+        <div class="loop-split">
+          <div class="loop-copy reveal">
+            <p class="eyebrow">How it works</p>
+            <h2>A calm four-step loop that makes hard topics stick.</h2>
+            <p class="muted loop-lead">Every action feeds directly into your private Geniffy memory space—nothing vanishes when the browser closes or the server restarts.</p>
+            <div class="loop-steps-list" role="tablist" aria-label="Study memory workflow stages">
+              <button class="loop-step-btn active" type="button" data-stage="0">
+                <span class="loop-num">01</span>
+                <span><strong>Calm Focus Block</strong><small>10, 15, or 25 min SVG ring with subject notes</small></span>
+              </button>
+              <button class="loop-step-btn" type="button" data-stage="1">
+                <span class="loop-num">02</span>
+                <span><strong>Capture the Why</strong><small>Missed answers ask for your reasoning, saved to Geniffy</small></span>
+              </button>
+              <button class="loop-step-btn" type="button" data-stage="2">
+                <span class="loop-num">03</span>
+                <span><strong>Cross-Session Recall</strong><small>Live briefings and context hints before your next check</small></span>
+              </button>
+              <button class="loop-step-btn" type="button" data-stage="3">
+                <span class="loop-num">04</span>
+                <span><strong>2/2 Mastery &amp; Class Signal</strong><small>Gap retires at 2 straight recalls; teacher gets zero-PII counts</small></span>
+              </button>
+            </div>
+          </div>
+
+          <aside class="engine-card reveal" aria-label="Interactive Memory Loop preview">
+            <div class="engine-top">
+              <span class="engine-badge">Interactive Loop Preview</span>
+              <button class="engine-toggle" type="button" id="engine-autoplay-btn">Pause auto-step</button>
+            </div>
+            <div class="engine-stage" id="engine-stage-body"></div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- Tabbed feature showcase -->
+      <section class="site-section" id="features" aria-label="Product features">
+        <div class="section-head reveal">
+          <p class="eyebrow">Built for real classrooms</p>
+          <h2>Everything students focus on.<br /><span class="display-accent">Everything teachers actually need.</span></h2>
+          <div class="feature-switch" role="tablist" aria-label="Feature audience">
+            <button type="button" class="feature-switch-btn active" data-audience="student">Student Experience</button>
+            <button type="button" class="feature-switch-btn" data-audience="teacher">Teacher Studio</button>
+          </div>
+        </div>
+        <div id="feature-showcase-panel" class="showcase-grid reveal"></div>
+      </section>
+
+      <!-- Dual-layer Geniffy architecture diagram -->
+      <section class="site-section" id="geniffy" aria-label="Dual-layer Geniffy memory architecture">
+        <div class="section-head reveal">
+          <p class="eyebrow">Under the hood · Geniffy SDK</p>
+          <h2>Dual-layer memory with a strict privacy firewall.</h2>
+          <p class="muted">Unlike single-user study bots, LockIN isolates every learner in their own Geniffy space while giving teachers a separate, anonymized classroom intelligence space.</p>
+        </div>
+
+        <div class="arch-flow card reveal">
+          <div class="arch-node arch-student">
+            <span class="tag lavender">Private tier</span>
+            <h3>Student Space</h3>
+            <code class="arch-code">lockin-{student_id}</code>
+            <ul>
+              <li><code>/lockin/state.json</code> recovery snapshot</li>
+              <li><code>memories.add</code> with subject &amp; status labels</li>
+              <li><code>briefing_full</code>, <code>context_full</code> &amp; <code>ask</code></li>
+              <li><code>graph()</code> &amp; <code>memory_health()</code></li>
+            </ul>
+          </div>
+
+          <div class="arch-bridge" aria-hidden="true">
+            <span class="arch-wall-pill">Privacy firewall · Zero names</span>
+            <div class="arch-arrow-track"><span class="arch-arrow-dot"></span></div>
+            <small>Aggregated topic counts only</small>
+          </div>
+
+          <div class="arch-node arch-class">
+            <span class="tag mint">Zero-PII tier</span>
+            <h3>Classroom Space</h3>
+            <code class="arch-code">lockin-class-{class_id}</code>
+            <ul>
+              <li><code>/lockin/class-gaps.json</code> aggregates</li>
+              <li>Count of students per recurring gap</li>
+              <li>Ask Geniffy for 5-min class warm-ups</li>
+              <li>1-click draft remediation lessons</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="bento-grid reveal">
+          <article class="card bento-card lavender-tint">
+            <p class="eyebrow">01 · Restart-proof recall</p>
+            <h3>Lossless Cloud + SQL Hydration</h3>
+            <p>Memories sync across both SQLite/PostgreSQL and Geniffy Files. Even after a server restart or fresh session, signing in restores every active gap and streak cleanly.</p>
+          </article>
+          <article class="card bento-card mint-tint">
+            <p class="eyebrow">02 · Concept transparency</p>
+            <h3>View, Correct, Forget or Export</h3>
+            <p>Students stay in complete control—inspect your interactive Concept &amp; Memory Graph, edit reasoning notes, delete any source permanently, or download a JSON snapshot.</p>
+          </article>
+          <article class="card bento-card peach-tint">
+            <p class="eyebrow">03 · Separate role auth</p>
+            <h3>Independent Cookies &amp; Tables</h3>
+            <p>Student and teacher accounts run on separate PBKDF2-authenticated records and role-scoped cookies so both workspaces can never leak into one another.</p>
+          </article>
+        </div>
+      </section>
+
+      <!-- Separate Workspace Entry Cards -->
+      <section class="site-section" id="workspaces" aria-label="Choose your workspace">
+        <div class="section-head reveal">
+          <p class="eyebrow">Separate accounts by role</p>
+          <h2>Choose your workspace.</h2>
+          <p class="muted">Create your own real student or teacher account—zero demo accounts, zero fake seeded questions.</p>
+        </div>
+
+        <div class="workspace-grid reveal">
           <article class="card workspace-card student-card" id="student-home-card">
-            <span class="workspace-symbol" aria-hidden="true">S</span>
+            <span class="workspace-symbol" aria-hidden="true">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+            </span>
             <p class="eyebrow">Student profile</p>
             <h2>For students</h2>
-            <p>Set daily study goals, run focus sessions, take quick checks, review remembered learning gaps, and join classrooms.</p>
+            <p>A calm workspace designed around what you specifically need to revisit next.</p>
+            <ul class="workspace-bullets">
+              <li>Circular focus timer (10 / 15 / 25 min) with subject switching</li>
+              <li>Interactive Concept &amp; Memory Graph + Ask Geniffy search</li>
+              <li>Classroom join codes, assignments, tests &amp; teacher grades</li>
+            </ul>
             <div class="workspace-actions" id="student-home-actions">
               <a class="primary" href="study.html?mode=register">Create Student Profile</a>
               <a class="soft-button" href="study.html">Sign In as Student</a>
               <a class="workspace-return" href="student.html">Open Classroom</a>
             </div>
           </article>
+
           <article class="card workspace-card teacher-card" id="teacher-home-card">
-            <span class="workspace-symbol" aria-hidden="true">T</span>
+            <span class="workspace-symbol" aria-hidden="true">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 14l4-4 4 4 5-6"/></svg>
+            </span>
             <p class="eyebrow">Teacher profile</p>
             <h2>For teachers</h2>
-            <p>Create classrooms with join codes, publish lessons, assignments, and tests, grade submissions, and inspect anonymized class gaps.</p>
+            <p>Turn classwide study stumbling blocks into targeted lessons without spying on individuals.</p>
+            <ul class="workspace-bullets">
+              <li>Create classrooms with 6-character join codes and publish work</li>
+              <li>Ask Geniffy about anonymized class misconception trends</li>
+              <li>Draft a remediation lesson directly from any top class gap</li>
+            </ul>
             <div class="workspace-actions" id="teacher-home-actions">
               <a class="primary" href="teacher.html?mode=register">Create Teacher Profile</a>
               <a class="soft-button" href="teacher.html">Sign In as Teacher</a>
             </div>
           </article>
-        </section>
-        <p class="home-note">Student and teacher accounts are stored separately so study progress, learning memories, and classroom records remain private.</p>
-      </main>
-      <footer>Small steps count. Come back when you’re ready. <span>✦</span></footer>
-    </div>
+        </div>
+      </section>
+
+      <!-- Live subject coverage marquee -->
+      <section class="site-section marquee-section" id="subjects" aria-label="Supported subjects across Classes 5 to 12">
+        <div class="section-head reveal" style="margin-bottom:18px">
+          <p class="eyebrow">Built-in curriculum catalog</p>
+          <h2>56 subjects across Classes 5 to 12.</h2>
+        </div>
+        <div class="marquee-shell" aria-label="Scrolling list of LockIN subjects">
+          <div class="marquee-track" id="subject-marquee-track"></div>
+        </div>
+      </section>
+
+      <!-- FAQ accordion -->
+      <section class="site-section" id="faq" aria-label="Frequently asked questions">
+        <div class="section-head reveal">
+          <p class="eyebrow">Good to know</p>
+          <h2>Frequently asked questions.</h2>
+        </div>
+        <div class="faq-list reveal">
+          <details class="card faq-item" open>
+            <summary>Do student and teacher profiles stay separate?</summary>
+            <p>Yes. Student and teacher accounts live in independent database tables, use separate PBKDF2-hashed credentials, and authenticate with separate role-scoped cookies—so you can even keep both open in the same browser safely.</p>
+          </details>
+          <details class="card faq-item">
+            <summary>Does my learning memory survive a server restart?</summary>
+            <p>Yes. Structured state is saved to both SQLite/PostgreSQL and Geniffy Files (<code>/lockin/state.json</code>). Signing back in or reloading your workspace hydrates missing memories straight from your private Geniffy space.</p>
+          </details>
+          <details class="card faq-item">
+            <summary>Can teachers see my individual wrong answers or notes?</summary>
+            <p>No. Teacher Insights never reads individual <code>lockin-{student_id}</code> spaces. It syncs only aggregate topic counts (for example, how many students need help with a topic) into a separate anonymized <code>lockin-class-{class_id}</code> space.</p>
+          </details>
+          <details class="card faq-item">
+            <summary>How does a remembered topic get retired?</summary>
+            <p>LockIN uses a 2-streak mastery rule. Answer a remembered concept correctly twice in a row and it moves cleanly from active review into your mastered topics list, updating both your graph and teacher class aggregates.</p>
+          </details>
+          <details class="card faq-item">
+            <summary>Which grades and languages are supported?</summary>
+            <p>LockIN supports Classes 5 through 12 (8 levels), 56 unique curriculum subjects (plus custom subjects and custom lessons), and 4 preferred languages: English, Bengali, Hindi, and Other.</p>
+          </details>
+        </div>
+      </section>
+
+      <!-- Closing Call to Action Banner -->
+      <section class="site-section" aria-label="Get started">
+        <div class="cta-banner reveal">
+          <div class="cta-orb cta-orb-a" aria-hidden="true"></div>
+          <div class="cta-orb cta-orb-b" aria-hidden="true"></div>
+          <div class="cta-inner">
+            <img class="cta-logo-float" src="favicon.svg?v=2" alt="LockIN logo" width="68" height="68" id="cta-parallax-logo" />
+            <h2>Ready to lock it in?</h2>
+            <p>Start your first calm focus session or open a private classroom with anonymized Geniffy insights—no clutter, no fake profiles.</p>
+            <div class="cta-actions">
+              <a class="primary hero-btn-lg" href="study.html?mode=register">Create Student Profile <span aria-hidden="true">→</span></a>
+              <a class="cta-ghost-btn hero-btn-lg" href="teacher.html?mode=register">Create Teacher Profile</a>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Full multi-column website footer -->
+    <footer class="site-footer">
+      <div class="footer-grid">
+        <div class="footer-brand-col">
+          <a class="brand" href="/" aria-label="LockIN home">
+            <img class="brand-mark" src="favicon.svg?v=2" alt="" width="34" height="34" />
+            <span>Lock<span class="brand-in">IN</span></span>
+          </a>
+          <p>A calm study workspace and zero-PII classroom platform powered by dual-layer Geniffy cross-session memory.</p>
+        </div>
+        <div>
+          <h4>Product</h4>
+          <a href="#how-it-works">How it works</a>
+          <a href="#features">Features</a>
+          <a href="#geniffy">Geniffy Stack</a>
+          <a href="#faq">FAQ</a>
+        </div>
+        <div>
+          <h4>Workspaces</h4>
+          <a href="study.html?mode=register">Create Student Profile</a>
+          <a href="study.html">Student Sign In</a>
+          <a href="student.html">Student Classroom</a>
+          <a href="teacher.html">Teacher Studio</a>
+        </div>
+        <div>
+          <h4>Team PARALLAX</h4>
+          <p class="footer-meta">Nikita Naha · Frontend &amp; Design</p>
+          <p class="footer-meta">Niladri Seal · Backend &amp; Database</p>
+          <a href="https://github.com/nahanikita6-prog/LockIN" target="_blank" rel="noreferrer">GitHub Repository ↗</a>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span>Small steps count. Come back when you’re ready.</span>
+        <span>Studio1 Buildathon 2026 · Powered by Geniffy</span>
+      </div>
+    </footer>
   </body>
 </html>
