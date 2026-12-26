@@ -46,6 +46,11 @@ NO_CACHE_HEADERS = {
 }
 
 
+@app.get("/health")
+def health():
+    return {"status": "ok"}
+
+
 @app.get("/")
 def home():
     return FileResponse(ROOT / "index.html", headers=NO_CACHE_HEADERS)

@@ -3,7 +3,8 @@
 # LockIN
 
 **Team PARALLAX** · *Studio1 Buildathon 2026*  
-Nikita Naha (`nahanikita6@gmail.com`) · Niladri Seal (`niladri.seal1230@gmail.com`)
+Nikita Naha (`nahanikita6@gmail.com`) · Niladri Seal (`niladri.seal1230@gmail.com`)  
+**Live website:** [https://www.thelockin.in](https://www.thelockin.in)
 
 LockIN is a calm study workspace and classroom platform for **Classes 5–12** (`56` subjects across `4` languages) that remembers *why* a student missed a concept—and recalls that exact reasoning across sessions and restarts until **2 consecutive correct reviews** confirm mastery.
 
